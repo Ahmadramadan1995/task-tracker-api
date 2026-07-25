@@ -1,0 +1,150 @@
+import pytest
+
+
+def test_create_task_valid_returns_201_with_full_body(client):
+    payload = {
+        "title": "Full task",
+        "description": "desc",
+        "status": "ToDo",
+        "priority": "High",
+        "assignee": "alice",
+    }
+    r = client.post("/tasks", json=payload)
+    assert r.status_code == 201
+    data = r.json()
+    assert data["title"] == "Full task"
+    assert data["description"] == "desc"
+    assert data["status"] == "ToDo"
+    assert data["priority"] == "High"
+    assert data["assignee"] == "alice"
+    assert "id" in data
+    assert "created_at" in data
+    assert "updated_at" in data
+
+
+def test_create_task_missing_title_returns_422(client):
+    payload = {"description": "no title"}
+    r = client.post("/tasks", json=payload)
+    assert r.status_code == 422
+
+
+def test_create_task_blank_title_returns_422(client):
+    payload = {"title": "   "}
+    r = client.post("/tasks", json=payload)
+    assert r.status_code == 422
+
+
+def test_create_task_invalid_priority_returns_422(client):
+    payload = {"title": "x", "priority": "NotARealPriority"}
+    r = client.post("/tasks", json=payload)
+    assert r.status_code == 422
+
+
+def test_create_task_unknown_field_returns_422(client):
+    payload = {"title": "x", "unknown": "field"}
+    r = client.post("/tasks", json=payload)
+    assert r.status_code == 422
+
+
+def test_list_tasks_empty_returns_200_and_empty_list(client):
+    r = client.get("/tasks")
+    assert r.status_code == 200
+    assert r.json() == []
+
+
+def test_list_tasks_filter_by_status_no_match_returns_200_and_empty_list(client, created_task):
+    r = client.get("/tasks", params={"status": "Done"})
+    assert r.status_code == 200
+    assert r.json() == []
+
+
+def test_list_tasks_filter_by_priority_returns_only_matches(client):
+    # create two tasks with different priorities
+    r1 = client.post("/tasks", json={"title": "a", "priority": "Low"})
+    r2 = client.post("/tasks", json={"title": "b", "priority": "High"})
+    assert r1.status_code == 201 and r2.status_code == 201
+    r = client.get("/tasks", params={"priority": "High"})
+    assert r.status_code == 200
+    data = r.json()
+    assert all(item["priority"] == "High" for item in data)
+    assert any(item["id"] == r2.json()["id"] for item in data)
+
+
+def test_get_task_by_id_returns_task(client, created_task):
+    task_id = created_task["id"]
+    r = client.get(f"/tasks/{task_id}")
+    assert r.status_code == 200
+    data = r.json()
+    assert data["id"] == task_id
+    assert data["title"] == "fixture task"
+
+
+def test_get_task_by_id_not_found_returns_404_with_detail(client):
+    r = client.get("/tasks/nonexistent")
+    assert r.status_code == 404
+    data = r.json()
+    assert "detail" in data
+
+
+def test_patch_partial_update_keeps_other_fields(client):
+    # create
+    r = client.post("/tasks", json={"title": "orig", "priority": "Medium", "status": "ToDo"})
+    assert r.status_code == 201
+    original = r.json()
+    task_id = original["id"]
+
+    # patch title only
+    pr = client.patch(f"/tasks/{task_id}", json={"title": "updated title"})
+    assert pr.status_code == 200
+    updated = pr.json()
+    assert updated["title"] == "updated title"
+    assert updated["priority"] == original["priority"]
+    assert updated["status"] == original["status"]
+
+
+def test_patch_not_found_returns_404(client):
+    r = client.patch("/tasks/missing-id", json={"title": "x"})
+    assert r.status_code == 404
+
+
+def test_patch_valid_transition_todo_to_inprogress_returns_200(client):
+    r = client.post("/tasks", json={"title": "t1", "status": "ToDo"})
+    assert r.status_code == 201
+    task_id = r.json()["id"]
+
+    pr = client.patch(f"/tasks/{task_id}", json={"status": "InProgress"})
+    assert pr.status_code == 200
+    assert pr.json()["status"] == "InProgress"
+
+
+def test_patch_invalid_transition_todo_to_done_returns_422(client):
+    r = client.post("/tasks", json={"title": "t2", "status": "ToDo"})
+    assert r.status_code == 201
+    task_id = r.json()["id"]
+
+    pr = client.patch(f"/tasks/{task_id}", json={"status": "Done"})
+    assert pr.status_code == 422
+
+
+def test_patch_same_status_returns_422(client):
+    r = client.post("/tasks", json={"title": "t3", "status": "ToDo"})
+    assert r.status_code == 201
+    task_id = r.json()["id"]
+
+    pr = client.patch(f"/tasks/{task_id}", json={"status": "ToDo"})
+    assert pr.status_code == 422
+
+
+def test_delete_existing_returns_204_no_body(client):
+    r = client.post("/tasks", json={"title": "todel"})
+    assert r.status_code == 201
+    task_id = r.json()["id"]
+
+    dr = client.delete(f"/tasks/{task_id}")
+    assert dr.status_code == 204
+    assert dr.content == b""
+
+
+def test_delete_missing_returns_404(client):
+    dr = client.delete("/tasks/nope")
+    assert dr.status_code == 404
