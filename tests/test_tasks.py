@@ -102,12 +102,80 @@ def test_patch_partial_update_keeps_other_fields(client):
     assert updated["status"] == original["status"]
 
 
+def test_patch_title_with_only_whitespace_returns_422_validation_error(client):
+    create_response = client.post("/tasks", json={"title": "original task"})
+    assert create_response.status_code == 201
+    task_id = create_response.json()["id"]
+
+    patch_response = client.patch(f"/tasks/{task_id}", json={"title": "   "})
+    assert patch_response.status_code == 422
+    detail = patch_response.json()["detail"]
+    assert any("title must not be blank" in item.get("msg", "") for item in detail)
+
+
+def test_patch_unsupported_status_value_returns_422_validation_error(client):
+    create_response = client.post("/tasks", json={"title": "original task", "status": "ToDo"})
+    assert create_response.status_code == 201
+    task_id = create_response.json()["id"]
+
+    patch_response = client.patch(f"/tasks/{task_id}", json={"status": "Waiting"})
+    assert patch_response.status_code == 422
+    detail = patch_response.json()["detail"]
+    assert any("Input should be" in item.get("msg", "") for item in detail)
+
+
+def test_patch_unsupported_priority_value_returns_422_validation_error(client):
+    create_response = client.post("/tasks", json={"title": "original task", "priority": "Medium"})
+    assert create_response.status_code == 201
+    task_id = create_response.json()["id"]
+
+    patch_response = client.patch(f"/tasks/{task_id}", json={"priority": "Urgent"})
+    assert patch_response.status_code == 422
+    detail = patch_response.json()["detail"]
+    assert any("Input should be" in item.get("msg", "") for item in detail)
+
+
+def test_patch_done_to_InProgress_transition_returns_200(client):
+    create_response = client.post("/tasks", json={"title": "original task", "status": "Done"})
+    assert create_response.status_code == 201
+    task_id = create_response.json()["id"]
+
+    patch_response = client.patch(f"/tasks/{task_id}", json={"status": "InProgress"})
+    assert patch_response.status_code == 200
+    assert patch_response.json()["status"] == "InProgress"
+
+
+def test_patch_unexpected_field_returns_422_validation_error(client):
+    create_response = client.post("/tasks", json={"title": "original task"})
+    assert create_response.status_code == 201
+    task_id = create_response.json()["id"]
+
+    patch_response = client.patch(f"/tasks/{task_id}", json={"note": "unexpected"})
+    assert patch_response.status_code == 422
+    detail = patch_response.json()["detail"]
+    assert any("Extra inputs are not permitted" in item.get("msg", "") for item in detail)
+
+
+def test_patch_empty_json_object_returns_task_unchanged(client):
+    create_response = client.post(
+        "/tasks",
+        json={"title": "original task", "status": "ToDo", "priority": "Medium"},
+    )
+    assert create_response.status_code == 201
+    task_id = create_response.json()["id"]
+
+    patch_response = client.patch(f"/tasks/{task_id}", json={})
+    assert patch_response.status_code == 200
+    assert patch_response.json()["id"] == task_id
+    assert patch_response.json()["title"] == "original task"
+
+
 def test_patch_not_found_returns_404(client):
     r = client.patch("/tasks/missing-id", json={"title": "x"})
     assert r.status_code == 404
 
 
-def test_patch_valid_transition_todo_to_inprogress_returns_200(client):
+def test_patch_valid_transition_todo_to_InProgress_returns_200(client):
     r = client.post("/tasks", json={"title": "t1", "status": "ToDo"})
     assert r.status_code == 201
     task_id = r.json()["id"]
@@ -136,7 +204,7 @@ def test_patch_same_status_returns_422(client):
 
 
 def test_delete_existing_returns_204_no_body(client):
-    r = client.post("/tasks", json={"title": "todel"})
+    r = client.post("/tasks", json={"title": "delete"})
     assert r.status_code == 201
     task_id = r.json()["id"]
 

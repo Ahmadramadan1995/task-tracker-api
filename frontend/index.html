@@ -517,6 +517,23 @@
             actionMessageType = type;
         }
 
+        function getTaskPriorityValue(task) {
+            return PRIORITY_ORDER[task.priority ?? "Low"] ?? PRIORITY_ORDER.Low;
+        }
+
+        function sortTasksByPriority(tasksToSort) {
+            return [...tasksToSort].sort((a, b) => getTaskPriorityValue(a) - getTaskPriorityValue(b));
+        }
+
+        function getTasksByStatus(status) {
+            return tasks.filter((task) => task.status === status);
+        }
+
+        function updateBoardStateFromTasks() {
+            boardState = tasks.length === 0 ? "empty" : "ready";
+            renderBoard();
+        }
+
         function clearModalErrors() {
             modalFormError.textContent = "";
             modalFormError.classList.add("hidden");
@@ -610,6 +627,27 @@
             }
         }
 
+        async function deleteTask(taskId) {
+    if (!confirm("Are you sure you want to delete this task?")) {
+        return;
+    }
+
+    try {
+        const response = await fetch(`${API_BASE}/tasks/${taskId}`, {
+            method: "DELETE"
+        });
+
+        if (!response.ok) {
+            throw new Error("Failed to delete task.");
+        }
+
+        await loadTasks();
+    } catch (error) {
+        alert(error.message);
+    }
+}
+
+
         function createTaskCard(task) {
             const card = document.createElement("div");
             card.className = "task-card";
@@ -634,10 +672,21 @@
                 <span>Assignee: ${task.assignee ?? "Unassigned"}</span>
             `;
 
-            const actions = document.createElement("div");
+           const actions = document.createElement("div");
             actions.className = "task-actions";
-            actions.innerHTML = `<button type="button">Edit</button>`;
-            actions.querySelector("button").addEventListener("click", () => openEditModal(task));
+
+            const editButton = document.createElement("button");
+            editButton.type = "button";
+            editButton.textContent = "Edit";
+            editButton.addEventListener("click", () => openEditModal(task));
+
+            const deleteButton = document.createElement("button");
+            deleteButton.type = "button";
+            deleteButton.textContent = "Delete";
+            deleteButton.style.marginLeft = "10px";
+            deleteButton.addEventListener("click", () => deleteTask(task.id));
+
+            actions.append(editButton, deleteButton);
 
             card.append(title, meta, actions);
             return card;
@@ -746,9 +795,7 @@
                 placeholder.textContent = "No tasks yet. Drop tasks here once drag-and-drop is enabled.";
                 tasksContainer.appendChild(placeholder);
             } else {
-                tasksForStatus
-                    .sort((a, b) => PRIORITY_ORDER[a.priority ?? "Low"] - PRIORITY_ORDER[b.priority ?? "Low"])
-                    .forEach((task) => tasksContainer.appendChild(createTaskCard(task)));
+                sortTasksByPriority(tasksForStatus).forEach((task) => tasksContainer.appendChild(createTaskCard(task)));
             }
 
             column.append(header, tasksContainer);
@@ -781,7 +828,7 @@
             }
 
             STATUSES.forEach((status) => {
-                const tasksForStatus = tasks.filter((task) => task.status === status);
+                const tasksForStatus = getTasksByStatus(status);
                 board.appendChild(renderColumn(status, tasksForStatus));
             });
         }
