@@ -1,25 +1,46 @@
 # Task Tracker API
 
-A minimal learning-project REST API built with **Python**, **FastAPI**, and **Pydantic**, developed as part of Module 1 of an AI-assisted coding curriculum.
+A minimal REST API built with **Python**, **FastAPI**, and **Pydantic**.
 
-This skeleton currently provides only the base application setup and a health check endpoint. Task CRUD functionality will be added in a later module.
+This project implements a Task Tracker application with:
+- Task CRUD operations
+- Optional due dates
+- Optional task tags
+- In-memory storage
+- Automated testing with pytest
+- Simple HTML frontend
+
+The project was developed using an AI-assisted workflow, with all generated suggestions reviewed and verified through testing.
 
 ## Project Description
 
-This project is the backend for a simple Task Tracker application. Per ADR-001, task data will be persisted using local JSON file storage (`tasks.json`) rather than a database, keeping the stack simple and focused on learning REST API design, FastAPI routing, and Pydantic validation. The API is intended to be paired with a separate, simple frontend (not included in this skeleton) and is designed to run locally without authentication, Docker, or cloud infrastructure.
+This project provides the backend for a simple Task Tracker application.
+
+Tasks are managed through a FastAPI REST API and stored using an in-memory dictionary. The application supports creating, updating, and retrieving tasks while maintaining validation through Pydantic models.
+
+Additional features include:
+- Optional `due_date` field for tasks
+- Optional `tags` field for task labels
+- Frontend display of task information
+- Automated verification through pytest
 
 ## Project Structure
 
 ```
 task-tracker-api/
 ├── app/
-│   ├── main.py           # FastAPI app instance and router registration
-│   ├── api/routes/       # Endpoint route modules
-│   ├── core/config.py    # Environment-based settings
-│   ├── models/           # Pydantic schemas
-│   └── storage/          # Reserved for JSON file persistence (Module 2+)
-├── tests/                # Test suite
-├── .env.example
+│   ├── main.py           # FastAPI application
+│   ├── api/              # API routes
+│   ├── models.py         # Pydantic models
+│   ├── storage.py        # In-memory task storage
+│   └── schemas/          # Additional schemas
+├── frontend/
+│   └── index.html        # Simple HTML frontend
+├── tests/
+│   ├── test_tasks.py     # Automated tests
+│   └── conftest.py
+├── docs/
+│   └── midcourse/        # Project documentation
 ├── requirements.txt
 └── README.md
 ```
@@ -31,82 +52,93 @@ task-tracker-api/
 
 ## Setup Instructions
 
-1. **Clone or download this project**, then navigate into it:
+1. Create and activate a virtual environment:
+
+Linux/macOS:
 ```bash
-   cd task-tracker-api
+python3 -m venv venv
+source venv/bin/activate
 ```
 
-2. **Create a virtual environment:**
-
-   Linux/macOS:
-```bash
-   python3 -m venv venv
-   source venv/bin/activate
-```
-
-   Windows (PowerShell):
+Windows PowerShell:
 ```powershell
-   python -m venv venv
-   venv\Scripts\Activate.ps1
+python -m venv venv
+venv\Scripts\Activate.ps1
 ```
 
-3. **Install dependencies:**
+2. Install dependencies:
+
 ```bash
-   pip install -r requirements.txt
+pip install -r requirements.txt
 ```
 
-4. **Set up your local environment file:**
+## Running the Backend
 
-   Linux/macOS:
-```bash
-   cp .env.example .env
-```
-
-   Windows (PowerShell):
-```powershell
-   Copy-Item .env.example .env
-```
-
-## Running the Server
+Start the FastAPI server:
 
 ```bash
 uvicorn app.main:app --reload --port 8000
 ```
 
-The API will be available at `http://127.0.0.1:8000`.
+The API will be available at:
 
-## Testing the Health Endpoint
-
-```bash
-curl http://127.0.0.1:8000/health
+```
+http://127.0.0.1:8000
 ```
 
-Expected response shape:
+## API Documentation
 
-```json
-{
-  "status": "ok",
-  "timestamp": "2026-07-23T12:00:00.000000+00:00"
-}
-```
-
-## API Documentation (Swagger UI)
-
-With the server running, open in your browser:
+With the server running, open:
 
 ```
 http://127.0.0.1:8000/docs
 ```
 
+Swagger UI provides interactive API documentation and allows testing endpoints directly.
+
+## Running the Frontend
+
+Open:
+
+```
+frontend/index.html
+```
+
+in a web browser while the FastAPI backend is running.
+
+The frontend communicates with the backend API to create, update, and display tasks.
+
+## Running Tests
+
+Run the complete test suite:
+
+```bash
+pytest
+```
+
+Expected result:
+
+```
+27 passed
+```
+
+## Current Features
+
+Implemented:
+- Create tasks
+- Update tasks
+- Retrieve tasks
+- Optional due dates
+- Optional tags
+- Input validation
+- Automated testing
+
 ## Project Scope
 
-This skeleton intentionally does **not** include:
-- Task CRUD endpoints
-- Authentication or user accounts
-- Database implementation
-- Docker or containerization
-- Cloud deployment configuration
-- Frontend files
-- Notifications or real-time updates
+This project intentionally does not include:
+- Authentication
+- Database persistence
+- Cloud deployment
+- Real-time notifications
 
-These will be addressed in later modules.
+The focus is on learning REST API design, FastAPI development, validation, testing, and AI-assisted software development workflows.

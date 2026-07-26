@@ -1,4 +1,5 @@
 import pytest
+from datetime import datetime
 
 
 def test_create_task_valid_returns_201_with_full_body(client):
@@ -216,3 +217,47 @@ def test_delete_existing_returns_204_no_body(client):
 def test_delete_missing_returns_404(client):
     dr = client.delete("/tasks/nope")
     assert dr.status_code == 404
+
+
+def test_create_task_with_due_date_returns_201(client):
+    due_date = "2026-08-01T12:00:00Z"
+    payload = {
+        "title": "due date task",
+        "due_date": due_date,
+    }
+    r = client.post("/tasks", json=payload)
+    assert r.status_code == 201
+    data = r.json()
+    assert "due_date" in data
+    assert datetime.fromisoformat(data["due_date"].replace("Z", "+00:00")) == datetime.fromisoformat(due_date.replace("Z", "+00:00"))
+
+
+def test_patch_due_date_updates_successfully(client):
+    create_response = client.post("/tasks", json={"title": "patch due date"})
+    assert create_response.status_code == 201
+    task_id = create_response.json()["id"]
+
+    new_due_date = "2026-09-01T09:00:00Z"
+    patch_response = client.patch(f"/tasks/{task_id}", json={"due_date": new_due_date})
+    assert patch_response.status_code == 200
+    updated = patch_response.json()
+    assert updated["id"] == task_id
+    assert "due_date" in updated
+    assert datetime.fromisoformat(updated["due_date"].replace("Z", "+00:00")) == datetime.fromisoformat(new_due_date.replace("Z", "+00:00"))
+
+
+def test_create_task_with_tags_returns_trimmed_tags(client):
+    payload = {
+        "title": "tagged task",
+        "tags": [" urgent ", "  backlog"],
+    }
+    r = client.post("/tasks", json=payload)
+    assert r.status_code == 201
+    data = r.json()
+    assert data["tags"] == ["urgent", "backlog"]
+
+
+def test_create_task_with_empty_tag_returns_422(client):
+    payload = {"title": "bad tag", "tags": ["   "]}
+    r = client.post("/tasks", json=payload)
+    assert r.status_code == 422

@@ -9,6 +9,24 @@ from app.models import TaskCreate, TaskUpdate, TaskResponse, TaskStatus, TaskPri
 _tasks: Dict[str, TaskResponse] = {}
 
 
+def _normalize_tags(tags: Optional[List[str]]) -> List[str]:
+    if tags is None:
+        return []
+
+    normalized_tags: List[str] = []
+    for tag in tags:
+        if not isinstance(tag, str):
+            raise ValueError("tags must be a list of strings")
+
+        trimmed = tag.strip()
+        if not trimmed:
+            raise ValueError("tags must not be empty after trimming")
+
+        normalized_tags.append(trimmed)
+
+    return normalized_tags
+
+
 def add_task(payload: TaskCreate) -> TaskResponse:
     task_id = uuid.uuid4().hex
     now = datetime.now(timezone.utc)
@@ -19,6 +37,8 @@ def add_task(payload: TaskCreate) -> TaskResponse:
         status=payload.status,
         priority=payload.priority,
         assignee=payload.assignee,
+        due_date=payload.due_date,
+        tags=_normalize_tags(payload.tags),
         created_at=now,
         updated_at=now,
     )
@@ -26,12 +46,29 @@ def add_task(payload: TaskCreate) -> TaskResponse:
     return task
 
 
-def get_all_tasks(status: Optional[TaskStatus] = None, priority: Optional[TaskPriority] = None) -> List[TaskResponse]:
+def get_all_tasks(
+    status: Optional[TaskStatus] = None,
+    priority: Optional[TaskPriority] = None,
+    overdue: Optional[bool] = None,
+    tag: Optional[str] = None,
+) -> List[TaskResponse]:
     results: List[TaskResponse] = list(_tasks.values())
     if status is not None:
         results = [t for t in results if t.status == status]
     if priority is not None:
         results = [t for t in results if t.priority == priority]
+    if overdue is not None:
+        now = datetime.now(timezone.utc)
+        if overdue:
+            results = [t for t in results if t.due_date is not None and t.due_date < now]
+        else:
+            results = [t for t in results if t.due_date is None or t.due_date >= now]
+    if tag is not None:
+        normalized_tag = tag.strip()
+        if normalized_tag:
+            results = [t for t in results if normalized_tag in t.tags]
+        else:
+            results = []
     return results
 
 

@@ -434,6 +434,14 @@
                     <label for="taskAssignee">Assignee</label>
                     <input id="taskAssignee" name="assignee" type="text" autocomplete="off" />
                 </div>
+                <div class="field-group">
+                    <label for="taskDueDate">Due Date</label>
+                    <input id="taskDueDate" name="due_date" type="datetime-local" />
+                </div>
+                <div class="field-group">
+                    <label for="taskTags">Tags</label>
+                    <input id="taskTags" name="tags" type="text" autocomplete="off" placeholder="comma-separated" />
+                </div>
                 <div class="modal-actions">
                     <button type="button" id="cancelModalButton">Cancel</button>
                     <button type="submit">Save task</button>
@@ -480,6 +488,8 @@
         const statusInput = document.querySelector("#taskStatus");
         const priorityInput = document.querySelector("#taskPriority");
         const assigneeInput = document.querySelector("#taskAssignee");
+        const dueDateInput = document.querySelector("#taskDueDate");
+        const tagsInput = document.querySelector("#taskTags");
         const newTaskButton = document.querySelector("#newTaskButton");
         const closeModalButton = document.querySelector("#closeModalButton");
         const cancelModalButton = document.querySelector("#cancelModalButton");
@@ -548,6 +558,8 @@
             statusInput.value = "ToDo";
             priorityInput.value = "Medium";
             assigneeInput.value = "";
+            dueDateInput.value = "";
+            tagsInput.value = "";
             clearModalErrors();
             modal.classList.remove("hidden");
             modal.setAttribute("aria-hidden", "false");
@@ -563,6 +575,8 @@
             statusInput.value = task.status ?? "ToDo";
             priorityInput.value = task.priority ?? "Medium";
             assigneeInput.value = task.assignee ?? "";
+            dueDateInput.value = task.due_date ? task.due_date.slice(0, 10) : "";
+            tagsInput.value = Array.isArray(task.tags) ? task.tags.join(", ") : "";
             clearModalErrors();
             modal.classList.remove("hidden");
             modal.setAttribute("aria-hidden", "false");
@@ -586,6 +600,12 @@
                 return;
             }
 
+            const dueDateValue = dueDateInput.value;
+            const tags = tagsInput.value
+                .split(",")
+                .map((tag) => tag.trim())
+                .filter(Boolean);
+
             const payload = {
                 title,
                 description: descriptionInput.value ?? "",
@@ -593,6 +613,13 @@
                 priority: priorityInput.value,
                 assignee: assigneeInput.value.trim() || null,
             };
+
+            if (dueDateValue) {
+                payload.due_date = `${dueDateValue}Z`;
+            }
+            if (tags.length > 0) {
+                payload.tags = tags;
+            }
 
             const taskId = taskIdInput.value;
             const isEdit = modalMode === "edit" && taskId;
@@ -611,7 +638,14 @@
                 const responseBody = await response.json().catch(() => ({}));
                 if (!response.ok) {
                     if (response.status === 422) {
-                        modalFormError.textContent = responseBody.detail || responseBody.error || "Unable to save task.";
+                        const validation = responseBody.detail;
+                        if (Array.isArray(validation)) {
+                            modalFormError.textContent = validation
+                                .map((item) => item.msg || JSON.stringify(item))
+                                .join(" ");
+                        } else {
+                            modalFormError.textContent = responseBody.detail || responseBody.error || "Unable to save task.";
+                        }
                         modalFormError.classList.remove("hidden");
                         return;
                     }
@@ -665,14 +699,20 @@
                 title.innerHTML += `<p class="task-description">${task.description}</p>`;
             }
 
+            const dueDate = task.due_date ? new Date(task.due_date) : null;
+            const isOverdue = dueDate ? dueDate < new Date() : false;
+            const dueDateText = dueDate ? dueDate.toLocaleDateString() : "";
+
             const meta = document.createElement("div");
             meta.className = "task-meta";
             meta.innerHTML = `
                 <span class="badge">${task.priority ?? "Low"}</span>
                 <span>Assignee: ${task.assignee ?? "Unassigned"}</span>
+                ${task.due_date ? `<span>Due: ${dueDateText}</span>` : ""}
+                ${isOverdue ? `<span class="badge" style="background: #fee2e2; color: #b91c1c;">Overdue</span>` : ""}
             `;
 
-           const actions = document.createElement("div");
+            const actions = document.createElement("div");
             actions.className = "task-actions";
 
             const editButton = document.createElement("button");
@@ -688,7 +728,21 @@
 
             actions.append(editButton, deleteButton);
 
-            card.append(title, meta, actions);
+            card.append(title, meta);
+
+            if (Array.isArray(task.tags) && task.tags.length > 0) {
+                const tagsRow = document.createElement("div");
+                tagsRow.className = "task-meta";
+                task.tags.forEach((tag) => {
+                    const tagBadge = document.createElement("span");
+                    tagBadge.className = "badge";
+                    tagBadge.textContent = tag;
+                    tagsRow.appendChild(tagBadge);
+                });
+                card.append(tagsRow);
+            }
+
+            card.append(actions);
             return card;
         }
 
