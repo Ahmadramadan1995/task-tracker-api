@@ -1,59 +1,58 @@
 # Task Tracker API — Architecture (Strategy C: Targeted Context)
 
-*Built from exactly 3 files: app/main.py, app/models.py, app/storage.py. Nothing else was consulted.*
+*Built from exactly three files: `app/main.py`, `app/models.py`, and `app/storage.py`. No other files were read for this strategy.*
 
 ## 1. What the app does
-A REST API for creating, retrieving, filtering, partially updating, and deleting "tasks," each with a title,
-description, status, priority, optional assignee/due date/tags. Storage is in-memory (a plain Python dict). CORS
-is configured for a specific set of origins. No authentication mechanism appears in any route handler in
-`app/main.py`.
+
+The inspected files show a REST API for creating, retrieving, filtering, partially updating, and deleting tasks. Tasks contain fields such as title, description, status, priority, optional assignee, due date, and tags, and are stored in an in-memory dictionary.
 
 ## 2. Data model
-**Task** (`app/models.py`): `id` (str), `title` (str, 1–200 chars after trim, blank rejected), `description`
-(str, default `""`), `status` (enum: `ToDo`/`InProgress`/`Done`), `priority` (enum: `Low`/`Medium`/`High`),
-`assignee` (optional str), `due_date` (optional datetime), `tags` (list of trimmed, non-blank strings),
-`created_at`/`updated_at` (datetimes). `TaskCreate`/`TaskUpdate`/`TaskResponse` are separate models;
-`TaskCreate`/`TaskUpdate` set `extra="forbid"`.
+
+**Task** (`app/models.py`) includes:
+
+* `id` — string identifier
+* `title` — string with visible length and whitespace validation
+* `description` — string
+* `status` — `ToDo`, `InProgress`, or `Done`
+* `priority` — `Low`, `Medium`, or `High`
+* `assignee` — optional string
+* `due_date` — optional datetime
+* `tags` — list of trimmed, non-blank strings
+* `created_at` / `updated_at` — datetime values
+
+`TaskCreate`, `TaskUpdate`, and `TaskResponse` are separate models. `TaskCreate` and `TaskUpdate` use `extra="forbid"`.
 
 ## 3. Request flow — creating a task
-`POST /tasks` receives a body validated against `TaskCreate` by FastAPI/Pydantic (automatic — rejects blank
-title, unknown fields, bad enum values with `422` before the handler body runs). The `create_task` handler calls
-`storage.add_task(payload)`, which generates a `uuid.uuid4().hex` id and a UTC `created_at`/`updated_at`
-timestamp, stores a `TaskResponse` in the in-memory `_tasks` dict, and returns it. The handler returns this with
-`201 Created`. Note (visible directly in `app/main.py`'s docstring): status-transition validation is **not**
-applied on create — only on `PATCH`.
+
+`POST /tasks` receives a request body using the `TaskCreate` model. The route handler calls `storage.add_task(payload)`. The storage layer generates the task ID and UTC timestamps, stores a `TaskResponse` in the in-memory `_tasks` dictionary, and returns it. The route then returns the created task with `201 Created`.
+
+The inspected `app/main.py` also shows that status-transition validation is not applied when creating a task and is instead involved in the `PATCH` flow.
 
 ## 4. Key files
-Read directly:
-- `app/main.py` — FastAPI app, CORS middleware, `/tasks` route handlers (`POST`/`GET`/`PATCH`/`DELETE`).
-- `app/models.py` — Pydantic models: `TaskCreate`, `TaskUpdate`, `TaskResponse`, `TaskStatus`, `TaskPriority`.
-- `app/storage.py` — in-memory dict-backed CRUD functions (`add_task`, `get_all_tasks`, `get_task_by_id`,
-  `update_task`, `delete_task`, `_reset`).
 
-Referenced by import in the files above, but **not read** — existence confirmed, content not visible:
-- `app/business_rules.py` — imported as `validate_status_transition`, called in the `PATCH` handler before
-  applying a status change. What it actually validates is not visible from the 3 files read.
-- `app/core/config.py` — imported as `settings`; only `settings.app_name` and `settings.version` are used
-  (in the `FastAPI(...)` constructor). Other settings content not visible.
-- `app.api.routes.health` — mounted via `app.include_router(health.router)`. Its routes/behavior not visible.
+Read directly:
+
+* `app/main.py` — FastAPI application, CORS configuration, and task route handlers.
+* `app/models.py` — Pydantic task models and status/priority enums.
+* `app/storage.py` — in-memory task storage and CRUD functions.
+
+Referenced by the inspected files but not read:
+
+* `app/business_rules.py` — provides the status-transition validation used by the `PATCH` route; the actual rules are **not visible from the files I read**.
+* `app/core/config.py` — provides imported application settings; its full contents are **not visible from the files I read**.
+* `app.api.routes.health` — health router mounted by the application; its behavior is **not visible from the files I read**.
 
 ## 5. Conventions
-- **Validation**: Pydantic v2 models with `extra="forbid"`; `title` is trimmed and length/blank-checked; `tags`
-  are trimmed and blank-rejected (all visible in `app/models.py`).
-- **Storage**: a single in-memory `dict` (`_tasks`) in `app/storage.py`; no persistence layer of any kind is
-  visible in these files.
-- **Error handling**: `HTTPException` raised directly in `app/main.py` for `404` (task not found); `422` for
-  request-body validation is automatic (raised by FastAPI/Pydantic, not application code) — both documented in
-  the route docstrings themselves.
-- **Frontend/backend interaction**: not visible from the files I read.
+
+* **Validation:** `app/models.py` uses Pydantic models, including `extra="forbid"`, title validation, and tag validation.
+* **Storage:** `app/storage.py` uses a single in-memory dictionary for tasks. No persistence mechanism is visible from the files I read.
+* **Error handling:** `app/main.py` visibly raises `HTTPException` for task-not-found cases. Request validation behavior is defined through the Pydantic models.
+* **Frontend/backend interaction:** **not visible from the files I read**.
 
 ## 6. Not visible or assumptions
-- The actual status-transition rules (which transitions are allowed) — **not visible from the files I read**;
-  only that `validate_status_transition(existing.status, payload.status)` is called.
-- Why `"null"` and specific localhost ports appear in the CORS `allow_origins` list — the list itself is visible
-  in `app/main.py`, but the reasoning (e.g. a frontend served as a local file) is **not visible from the files I
-  read**.
-- Contents of `app/core/config.py` beyond `app_name`/`version` — **not visible from the files I read**.
-- The `/health` endpoint's path, response shape, and behavior — **not visible from the files I read**.
-- Any frontend code, test conventions, dependency versions, or CI/deployment setup — **not visible from the
-  files I read**; none of those files were part of this task's approved reading list.
+
+* The exact status-transition rules are **not visible from the files I read**; only the call to the validation function is visible.
+* The reason for the specific CORS origins is **not visible from the files I read**.
+* The contents and behavior of `app/core/config.py` beyond what is referenced are **not visible from the files I read**.
+* The behavior of the health router is **not visible from the files I read**.
+* Frontend implementation, tests, dependency versions, CI, and deployment configuration are **not visible from the files I read**.

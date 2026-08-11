@@ -1,48 +1,56 @@
 # Task Tracker API — Architecture (Strategy A: Minimal Context)
 
 ## 1. What the app does
-A minimal REST API for tracking tasks through a small workflow (`ToDo` → `InProgress` → `Done`), with optional
-due dates and tags. Built with FastAPI + Pydantic v2, backed by in-memory storage (no database), with a vanilla-JS
-single-file frontend. Originally a Module 4 learning project; no auth, no persistence, no deployment config by design.
+
+The Task Tracker is a minimal REST API for managing tasks through the statuses `ToDo`, `InProgress`, and `Done`, with support for due dates and tags. It uses FastAPI and Pydantic v2, stores tasks in memory, and has a vanilla-JavaScript frontend. The repository began as a Module 4 learning project and is now being used in Module 5 for grading and governing AI-assisted coding work.
 
 ## 2. Data model
-**Task** (`app/models.py`): `id` (UUID4 hex, server-generated), `title` (str, 1–200 chars, trimmed), `description`
-(str, default `""`), `status` (enum: `ToDo`/`InProgress`/`Done`), `priority` (enum: `Low`/`Medium`/`High`),
-`assignee` (optional str), `due_date` (optional UTC datetime), `tags` (list of trimmed non-blank strings),
-`created_at` / `updated_at` (UTC datetimes, server-generated). No other entities exist.
+
+**Task** (`app/models.py`) includes:
+
+* `id` — server-generated UUID value
+* `title` — string with validation
+* `description` — string
+* `status` — `ToDo`, `InProgress`, or `Done`
+* `priority` — `Low`, `Medium`, or `High`
+* `assignee` — optional string
+* `due_date` — optional datetime
+* `tags` — list of strings
+* `created_at` / `updated_at` — server-generated timestamps
+
+The files inspected for this strategy did not show another persistent entity used by the task workflow.
 
 ## 3. Request flow — creating a task
-Client sends `POST /tasks` with a JSON body → FastAPI parses it against `TaskCreate` (Pydantic validates types,
-enum values, rejects unknown fields via `extra="forbid"`, strips/rejects blank `title`/`tags`) → on success, the
-`create_task` handler (`app/main.py`) calls `storage.add_task(payload)` → `storage.py` generates a `uuid4().hex`
-id and UTC timestamps, stores a `TaskResponse` in an in-memory `dict`, and returns it → FastAPI serializes it as
-JSON with `201 Created`. Status-transition rules (`app/business_rules.py`) are **not** checked on create — only
-on `PATCH`, since there's no prior status to transition from.
+
+A client sends `POST /tasks` with a JSON request body. The request is validated through the Pydantic task model, including type validation, enum validation, unknown-field rejection, and the visible title/tag validation rules.
+
+The route in `app/main.py` passes the validated task data to the storage layer. `app/storage.py` generates the task ID and timestamps, stores the task in the in-memory dictionary, and returns the created task. The API responds with the created task.
+
+Status-transition validation is used when changing an existing task through `PATCH`; the inspected code does not apply the transition check when initially creating a task.
 
 ## 4. Key files
-- `app/main.py` — FastAPI app, CORS config, all `/tasks` route handlers.
-- `app/models.py` — Pydantic models: `TaskCreate`, `TaskUpdate`, `TaskResponse`, `TaskStatus`, `TaskPriority`.
-- `app/storage.py` — in-memory dict-backed CRUD helpers; source of truth for stored tasks.
-- `app/business_rules.py` — `VALID_TRANSITIONS` and `validate_status_transition`, enforced only on `PATCH`.
-- `app/core/config.py` — `.env`-loaded settings (`port`, `app_env`); not currently consumed elsewhere.
-- `app/api/routes/health.py` — `GET /health` endpoint.
-- `frontend/index.html` — single-file vanilla-JS Kanban board UI, calls the API at hardcoded `localhost:8000`.
-- `tests/conftest.py` — `client` fixture, per-test storage reset, `created_task` fixture.
-- `tests/test_tasks.py` — 26+ pytest tests covering CRUD, validation, and transition rules.
+
+* `app/main.py` — FastAPI application and task route handlers.
+* `app/models.py` — Pydantic task models and task status/priority enums.
+* `app/storage.py` — in-memory task storage and CRUD operations.
+* `app/business_rules.py` — status-transition rules.
+* `app/core/config.py` — application settings loaded from `.env`.
+* `app/api/routes/health.py` — health endpoint.
+* `frontend/index.html` — frontend interface and API calls.
+* `tests/conftest.py` — pytest fixtures and test setup.
+* `tests/test_tasks.py` — task-related tests.
 
 ## 5. Conventions
-- **Validation**: Pydantic v2 field validators; whitespace-trim + blank-rejection on `title`/`tags`; unknown
-  request fields rejected (`extra="forbid"`) on both create and update.
-- **Storage**: plain in-memory `dict`, no persistence — all data lost on process restart; no database of any kind.
-- **Error handling**: `HTTPException` with `404`/`422`; no custom exception handlers or `debug=True`, so uncaught
-  errors fall through to FastAPI's default generic response (no stack traces exposed).
-- **Frontend/backend interaction**: frontend calls the API via `fetch` at a hardcoded `API_BASE`; CORS allow-list
-  is a fixed set of local dev origins (`:5500`, `:5173`, `null` for `file://` pages), `allow_credentials=False`.
+
+* **Validation:** Pydantic models perform the visible request validation. Titles and tags are stripped and blank values are rejected, and unknown request fields are rejected.
+* **Storage:** Tasks are stored in an in-memory dictionary, so the data does not persist after the application process stops.
+* **Error handling:** The inspected routes use HTTP errors for visible `404` and `422` cases. No custom exception handling was identified in the inspected files.
+* **Frontend/backend interaction:** The frontend uses JavaScript `fetch` calls to communicate with the API. The inspected backend contains a local-development CORS configuration.
 
 ## 6. Not visible or assumptions
-- `settings.port`/`settings.app_env` are loaded from `.env` but not referenced in `app/main.py` or elsewhere I
-  inspected — likely inert, not fully proven across every file.
-- Purpose of `app/models/__init__.py` (an `importlib`-based workaround re-exporting `app/models.py`) is unclear —
-  looks like an unfinished refactor artifact, not confirmed intentional.
-- `tests/verify_a.py` exists but isn't collected by pytest; whether it's run routinely is unconfirmed.
-- No `pyproject.toml` in the repo (confirmed absent) — `requirements.txt` is the sole dependency source.
+
+* The exact effect of the settings loaded from `.env` was not fully established from the files inspected.
+* The purpose of `app/models/__init__.py` was not confirmed.
+* `tests/verify_a.py` exists, but whether it is part of the normal development workflow was not confirmed.
+* The complete behavior of files not inspected for Strategy A is not assumed here.
+* No `pyproject.toml` was found in the repository; dependency information is provided through `requirements.txt`.
